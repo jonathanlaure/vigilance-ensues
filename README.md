@@ -17,6 +17,16 @@ Le script regarde les **3 prochaines heures**. Tous les seuils se règlent en ha
 s'aggrave. Quand le danger est passé, tu reçois un message « Fin d'alerte ».
 La mémoire est gardée dans `state/state.json`.
 
+## Bulletin du matin
+
+Chaque jour, au premier passage après **3 h** (heure de Paris), tu reçois sur Telegram un
+court bulletin de la journée : temps, températures mini et maxi, pluie prévue (avec le
+créneau horaire) et vent notable (rafales de 40 km/h et plus). Il n'est envoyé **qu'une fois par jour**.
+L'heure se règle avec `HEURE_BULLETIN` en haut de `vigie.py`.
+
+Pour le recevoir tout de suite : **Actions → Vigie météo → Run workflow**, coche
+« Envoyer le bulletin du jour ».
+
 ## Mise en place sur GitHub
 
 1. Crée un dépôt **public** sur GitHub (minutes GitHub Actions illimitées) et envoie-y ces fichiers.

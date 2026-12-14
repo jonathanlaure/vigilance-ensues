@@ -10,6 +10,10 @@ Utilisation :
   python vigie.py             -> vérifie la météo et envoie les alertes
   python vigie.py --dry-run   -> vérifie et affiche, sans rien envoyer ni enregistrer
   python vigie.py --test      -> envoie un message de test sur Telegram et par SMS
+  python vigie.py --bulletin  -> envoie tout de suite le bulletin du jour sur Telegram
+
+Chaque matin, au premier passage après 3 h (heure de Paris), le script envoie aussi
+un bulletin de la journée sur Telegram, une seule fois par jour.
 
 Aucune bibliothèque à installer : uniquement la bibliothèque standard de Python.
 """
@@ -237,6 +241,95 @@ def traiter(dangers, etat, a_blanc):
 
 
 # ---------------------------------------------------------------------------
+# 4. Bulletin du matin : la météo de la journée, une fois par jour
+# ---------------------------------------------------------------------------
+
+HEURE_BULLETIN = 3   # envoyé au premier passage à partir de 3 h (heure de Paris)
+
+JOURS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"]
+MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet",
+        "août", "septembre", "octobre", "novembre", "décembre"]
+
+CIEL = {
+    0: "☀️ Grand soleil", 1: "🌤️ Plutôt ensoleillé", 2: "⛅ Soleil et nuages",
+    3: "☁️ Ciel couvert", 45: "🌫️ Brouillard", 48: "🌫️ Brouillard givrant",
+    51: "🌦️ Bruine", 53: "🌦️ Bruine", 55: "🌦️ Bruine soutenue",
+    56: "🧊 Bruine verglaçante", 57: "🧊 Bruine verglaçante",
+    61: "🌧️ Pluie faible", 63: "🌧️ Pluie", 65: "🌧️ Forte pluie",
+    66: "🧊 Pluie verglaçante", 67: "🧊 Pluie verglaçante",
+    71: "❄️ Neige faible", 73: "❄️ Neige", 75: "❄️ Forte neige", 77: "❄️ Grains de neige",
+    80: "🌦️ Averses", 81: "🌦️ Averses", 82: "⛈️ Fortes averses",
+    85: "❄️ Averses de neige", 86: "❄️ Fortes averses de neige",
+    95: "⛈️ Orages", 96: "⛈️ Orages avec grêle", 99: "⛈️ Orages avec grêle",
+}
+
+DIRECTIONS = ["nord", "nord-est", "est", "sud-est", "sud", "sud-ouest", "ouest", "nord-ouest"]
+
+
+def heure_de_paris():
+    """Heure actuelle à Paris, en tenant compte de l'heure d'été (règle européenne)."""
+    utc = maintenant()
+    def dernier_dimanche(mois):
+        jour = datetime(utc.year, mois, 31, 1, tzinfo=timezone.utc)
+        return jour - timedelta(days=(jour.weekday() + 1) % 7)
+    ete = dernier_dimanche(3) <= utc < dernier_dimanche(10)
+    return utc + timedelta(hours=2 if ete else 1)
+
+
+def bulletin_du_jour():
+    """Construit le texte du bulletin pour aujourd'hui."""
+    parametres = {
+        "latitude": LATITUDE,
+        "longitude": LONGITUDE,
+        "daily": "weather_code,temperature_2m_min,temperature_2m_max,precipitation_sum,"
+                 "precipitation_probability_max,wind_gusts_10m_max,wind_direction_10m_dominant",
+        "hourly": "precipitation",
+        "wind_speed_unit": "kmh",
+        "timezone": "Europe/Paris",
+        "forecast_days": 1,
+    }
+    url = "https://api.open-meteo.com/v1/forecast?" + urllib.parse.urlencode(parametres)
+    reponse = lire_json(url)
+    jour = {nom: valeurs[0] for nom, valeurs in reponse["daily"].items()}
+    date = datetime.fromisoformat(jour["time"])
+
+    lignes = [f"Bonjour ! La météo du {JOURS[date.weekday()]} {date.day} {MOIS[date.month - 1]} :", ""]
+
+    ciel = CIEL.get(jour["weather_code"], "Temps variable")
+    lignes.append(f"{ciel}, de {jour['temperature_2m_min']:.0f} à {jour['temperature_2m_max']:.0f} °C.")
+
+    # Pluie : quantité, probabilité et créneau horaire
+    pluie = jour["precipitation_sum"] or 0
+    if pluie >= 0.5:
+        heures = reponse["hourly"]["time"]
+        mouillees = [int(t[11:13]) for t, mm in zip(heures, reponse["hourly"]["precipitation"]) if (mm or 0) >= 0.3]
+        creneau = f", surtout entre {mouillees[0]} h et {mouillees[-1] + 1} h" if mouillees else ""
+        proba = jour["precipitation_probability_max"]
+        proba = f" (risque {proba} %)" if proba is not None else ""
+        lignes.append(f"🌧️ Pluie : {pluie:.0f} mm prévus{proba}{creneau}.")
+
+    # Vent : on ne parle que des rafales notables
+    rafales = jour["wind_gusts_10m_max"] or 0
+    if rafales >= 40:
+        angle = jour["wind_direction_10m_dominant"] or 0
+        direction = DIRECTIONS[round(angle / 45) % 8]
+        mistral = " (mistral)" if direction in ("nord", "nord-ouest") else ""
+        lignes.append(f"💨 Vent de {direction}{mistral} : rafales jusqu'à {rafales:.0f} km/h.")
+
+    if pluie < 0.5 and rafales < 40 and jour["weather_code"] <= 3:
+        lignes.append("👍 Rien de particulier à signaler, bonne journée !")
+
+    return "\n".join(lignes)
+
+
+def envoyer_bulletin(a_blanc):
+    texte = f"[Vigie {LIEU}]\n{bulletin_du_jour()}"
+    print("BULLETIN".ljust(15), "|", texte.replace("\n", " "))
+    if not a_blanc:
+        envoyer_telegram(texte)
+
+
+# ---------------------------------------------------------------------------
 # Programme principal
 # ---------------------------------------------------------------------------
 
@@ -247,6 +340,26 @@ def main():
         prevenir(SERIEUX, "🧪 Message de test : Telegram et SMS fonctionnent !", a_blanc)
         return
 
+    if "--bulletin" in sys.argv:          # forcer l'envoi du bulletin, pour essayer
+        envoyer_bulletin(a_blanc)
+        return
+
+    etat = charger_etat()
+    if "alertes" not in etat:             # ancien format : uniquement les alertes
+        etat = {"alertes": etat}
+    nouvel_etat = dict(etat)
+
+    # Le bulletin du matin, une seule fois par jour
+    paris = heure_de_paris()
+    aujourd_hui = paris.strftime("%Y-%m-%d")
+    if paris.hour >= HEURE_BULLETIN and etat.get("bulletin_du") != aujourd_hui:
+        try:
+            envoyer_bulletin(a_blanc)
+            nouvel_etat["bulletin_du"] = aujourd_hui
+        except Exception as erreur:       # on réessaiera au prochain passage
+            print("Bulletin non envoyé :", erreur)
+
+    # Les alertes
     dangers = dangers_open_meteo()
     try:
         dangers.update(dangers_vigilance())
@@ -255,8 +368,7 @@ def main():
 
     print(f"{maintenant():%Y-%m-%d %H:%M} UTC — dangers détectés : {list(dangers) or 'aucun'}")
 
-    etat = charger_etat()
-    nouvel_etat = traiter(dangers, etat, a_blanc)
+    nouvel_etat["alertes"] = traiter(dangers, etat["alertes"], a_blanc)
     if not a_blanc and nouvel_etat != etat:
         sauver_etat(nouvel_etat)
 

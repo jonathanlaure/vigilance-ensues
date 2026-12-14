@@ -10,6 +10,10 @@ on:
         description: "Envoyer un message de test (Telegram + SMS)"
         type: boolean
         default: false
+      bulletin:
+        description: "Envoyer le bulletin du jour sur Telegram"
+        type: boolean
+        default: false
 
 permissions:
   contents: write          # pour enregistrer la mémoire (state/state.json)
@@ -36,7 +40,7 @@ jobs:
           FREE_USER: ${{ secrets.FREE_USER }}
           FREE_API_KEY: ${{ secrets.FREE_API_KEY }}
           METEOFRANCE_API_KEY: ${{ secrets.METEOFRANCE_API_KEY }}
-        run: python vigie.py ${{ inputs.test && '--test' || '' }}
+        run: python vigie.py ${{ inputs.test && '--test' || '' }} ${{ inputs.bulletin && '--bulletin' || '' }}
 
       - name: Enregistrer la mémoire des alertes
         run: |
