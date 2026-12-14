@@ -153,6 +153,8 @@ def dangers_vigilance():
                     phenomenes.append(f"{nom} ({COULEURS[couleur]})")
                 pire_couleur = max(pire_couleur, couleur)
 
+    print(f"Vigilance Météo-France ({DEPARTEMENT}) : {COULEURS[pire_couleur]}"
+          + (f" — {', '.join(phenomenes)}" if phenomenes else ""))
     if pire_couleur < 2:
         return {}
     niveau = SERIEUX if pire_couleur >= 3 else MODERE
