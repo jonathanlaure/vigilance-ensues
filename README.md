@@ -1,0 +1,60 @@
+# Vigie Ensuès
+
+Petit script Python qui surveille la météo d'Ensuès-la-Redonne (13820) toutes les heures
+et te prévient en cas de danger :
+
+| Danger | Telegram (modéré) | SMS Free + Telegram (sérieux) |
+|---|---|---|
+| Pluie | ≥ 20 mm en une heure | ≥ 50 mm en une heure |
+| Rafales de vent | ≥ 60 km/h | ≥ 80 km/h |
+| Grêle | | dès qu'un orage de grêle est prévu |
+| Neige | | dès que de la neige est prévue |
+| Vigilance Météo-France (13) | jaune | orange ou rouge |
+
+Le script regarde les **3 prochaines heures**. Tous les seuils se règlent en haut de `vigie.py`.
+
+**Pas de doublons** : une même alerte n'est pas renvoyée avant 6 heures, sauf si elle
+s'aggrave. Quand le danger est passé, tu reçois un message « Fin d'alerte ».
+La mémoire est gardée dans `state/state.json`.
+
+## Mise en place sur GitHub
+
+1. Crée un dépôt **public** sur GitHub (minutes GitHub Actions illimitées) et envoie-y ces fichiers.
+2. Dans le dépôt : **Settings → Secrets and variables → Actions → New repository secret**,
+   et ajoute :
+
+   | Nom du secret | Valeur |
+   |---|---|
+   | `TELEGRAM_TOKEN` | le token donné par BotFather |
+   | `TELEGRAM_CHAT_ID` | ton identifiant donné par userinfobot |
+   | `FREE_USER` | ton identifiant Free Mobile (8 chiffres) |
+   | `FREE_API_KEY` | la clé de l'option « Notifications par SMS » |
+   | `METEOFRANCE_API_KEY` | *(facultatif)* clé de l'API Vigilance, voir plus bas |
+
+   Les secrets sont chiffrés : ils n'apparaissent ni dans le code ni dans les journaux,
+   même avec un dépôt public.
+3. Onglet **Actions → Vigie météo → Run workflow**, coche « Envoyer un message de test » :
+   tu dois recevoir un message Telegram **et** un SMS.
+4. C'est tout : le script tourne ensuite tout seul vers HH:07 chaque heure.
+
+## Vigilance Météo-France (facultatif)
+
+1. Crée un compte gratuit sur <https://portail-api.meteofrance.fr>.
+2. Abonne-toi à l'API **« Données Publiques Vigilance »**.
+3. Génère une clé API (choisis « API Key ») et mets-la dans le secret `METEOFRANCE_API_KEY`.
+
+Sans cette clé, le script fonctionne quand même, uniquement avec Open-Meteo.
+
+## Tester sur ton ordinateur
+
+```powershell
+python vigie.py --dry-run
+```
+
+Affiche ce qui serait envoyé, sans rien envoyer ni enregistrer.
+
+## Bon à savoir
+
+- Les horaires de GitHub Actions sont approximatifs : un passage peut avoir quelques minutes de retard.
+- GitHub met en pause les tâches programmées d'un dépôt public sans activité depuis 60 jours.
+  Il te préviendra par e-mail ; un clic sur « Enable workflow » dans l'onglet Actions suffit à relancer.

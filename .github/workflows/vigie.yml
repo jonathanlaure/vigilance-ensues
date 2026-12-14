@@ -1,0 +1,46 @@
+# Lance la Vigie toutes les heures sur les machines de GitHub.
+name: Vigie météo
+
+on:
+  schedule:
+    - cron: "7 * * * *"   # à HH:07 (heure UTC), toutes les heures
+  workflow_dispatch:       # bouton « Run workflow » pour lancer à la main
+    inputs:
+      test:
+        description: "Envoyer un message de test (Telegram + SMS)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write          # pour enregistrer la mémoire (state/state.json)
+
+concurrency:
+  group: vigie
+  cancel-in-progress: false
+
+jobs:
+  vigie:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Vérifier la météo
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          FREE_USER: ${{ secrets.FREE_USER }}
+          FREE_API_KEY: ${{ secrets.FREE_API_KEY }}
+          METEOFRANCE_API_KEY: ${{ secrets.METEOFRANCE_API_KEY }}
+        run: python vigie.py ${{ inputs.test && '--test' || '' }}
+
+      - name: Enregistrer la mémoire des alertes
+        run: |
+          git config user.name "vigie-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add state/
+          git diff --cached --quiet || (git commit -m "Mise à jour de la mémoire des alertes" && git push)
