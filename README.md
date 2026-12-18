@@ -5,8 +5,8 @@ et te prévient en cas de danger :
 
 | Danger | Telegram (modéré) | SMS Free + Telegram (sérieux) |
 |---|---|---|
-| Pluie | ≥ 20 mm en une heure | ≥ 50 mm en une heure |
-| Rafales de vent | ≥ 60 km/h | ≥ 80 km/h |
+| Pluie (averse) | — | ≥ 3 mm en une heure |
+| Rafales de vent | ≥ 60 km/h | plus de 75 km/h |
 | Grêle | | dès qu'un orage de grêle est prévu |
 | Neige | | dès que de la neige est prévue |
 | Vigilance Météo-France (13) | jaune | orange ou rouge |

@@ -37,10 +37,10 @@ DEPARTEMENT = "13"          # pour la vigilance Météo-France
 
 HEURES_SURVEILLEES = 3      # on regarde les 3 prochaines heures
 
-PLUIE_MODEREE_MM = 20       # mm en une heure -> Telegram
-PLUIE_SERIEUSE_MM = 50      # mm en une heure -> SMS (5 cm)
+PLUIE_AVERSE_MM = 3         # mm en une heure : averse -> SMS + Telegram
+PLUIE_TRES_FORTE_MM = 50    # mm en une heure : message « risque d'inondation »
 RAFALES_MODEREES_KMH = 60   # km/h -> Telegram
-RAFALES_SERIEUSES_KMH = 80  # km/h -> SMS
+RAFALES_SERIEUSES_KMH = 75  # plus de 75 km/h -> SMS + Telegram
 NEIGE_MIN_CM = 0.1          # toute neige prévue -> SMS
 
 DELAI_SILENCE = timedelta(hours=6)  # pas deux fois la même alerte avant 6 h
@@ -108,13 +108,14 @@ def dangers_open_meteo():
     dangers = {}
 
     pluie, h = maxi("precipitation")
-    if pluie >= PLUIE_SERIEUSE_MM:
-        dangers["pluie"] = (SERIEUX, f"🌧️ Pluie TRÈS forte : {pluie:.0f} mm en une heure vers {h}. Risque d'inondation.")
-    elif pluie >= PLUIE_MODEREE_MM:
-        dangers["pluie"] = (MODERE, f"🌧️ Forte pluie : {pluie:.0f} mm en une heure vers {h}.")
+    # 3e valeur = la gravité : averse (2) puis pluie très forte (3), pour signaler l'aggravation
+    if pluie >= PLUIE_TRES_FORTE_MM:
+        dangers["pluie"] = (SERIEUX, f"🌧️ Pluie TRÈS forte : {pluie:.0f} mm en une heure vers {h}. Risque d'inondation.", 3)
+    elif pluie >= PLUIE_AVERSE_MM:
+        dangers["pluie"] = (SERIEUX, f"🌧️ Averse : {pluie:.0f} mm en une heure vers {h}.", 2)
 
     rafales, h = maxi("wind_gusts_10m")
-    if rafales >= RAFALES_SERIEUSES_KMH:
+    if rafales > RAFALES_SERIEUSES_KMH:
         dangers["vent"] = (SERIEUX, f"💨 Rafales violentes : {rafales:.0f} km/h vers {h}.")
     elif rafales >= RAFALES_MODEREES_KMH:
         dangers["vent"] = (MODERE, f"💨 Vent fort : rafales à {rafales:.0f} km/h vers {h}.")
