@@ -1,4 +1,10 @@
 {
-  "alertes": {},
+  "alertes": {
+    "pluie": {
+      "niveau": 2,
+      "gravite": 2,
+      "envoye_le": "2026-12-18T14:59:30.309563+00:00"
+    }
+  },
   "bulletin_du": "2026-12-18"
 }
