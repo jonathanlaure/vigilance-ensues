@@ -1,4 +1,10 @@
 {
-  "alertes": {},
-  "bulletin_du": "2026-12-19"
+  "alertes": {
+    "vigilance": {
+      "niveau": 1,
+      "gravite": 2,
+      "envoye_le": "2026-12-20T07:58:41.466024+00:00"
+    }
+  },
+  "bulletin_du": "2026-12-20"
 }
