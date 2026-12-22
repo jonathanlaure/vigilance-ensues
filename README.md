@@ -1,6 +1,6 @@
 # Vigie Ensuès
 
-Petit script Python qui surveille la météo d'Ensuès-la-Redonne (13820) toutes les heures
+Petit script Python qui surveille la météo d'Ensuès-la-Redonne (13820) plusieurs fois par jour
 et te prévient en cas de danger :
 
 | Danger | Telegram (modéré) | SMS Free + Telegram (sérieux) |
@@ -17,15 +17,16 @@ Le script regarde les **3 prochaines heures**. Tous les seuils se règlent en ha
 s'aggrave. Quand le danger est passé, tu reçois un message « Fin d'alerte ».
 La mémoire est gardée dans `state/state.json`.
 
-## Bulletin du matin
+## Bulletin du soir
 
-Chaque jour, au premier passage après **3 h** (heure de Paris), tu reçois sur Telegram un
-court bulletin de la journée : temps, températures mini et maxi, pluie prévue (avec le
+Chaque soir, au premier passage après **20 h** (heure de Paris), tu reçois sur Telegram un
+court bulletin du lendemain : temps, températures mini et maxi, pluie prévue (avec le
 créneau horaire) et vent notable (rafales de 40 km/h et plus). Il n'est envoyé **qu'une fois par jour**.
-L'heure se règle avec `HEURE_BULLETIN` en haut de `vigie.py`.
+S'il n'y a eu aucun passage entre 20 h et minuit, il part le matin même, avant 10 h.
+L'heure se règle avec `HEURE_BULLETIN` dans `vigie.py`.
 
 Pour le recevoir tout de suite : **Actions → Vigie météo → Run workflow**, coche
-« Envoyer le bulletin du jour ».
+« Envoyer le bulletin de demain ».
 
 ## Mise en place sur GitHub
 
@@ -45,7 +46,7 @@ Pour le recevoir tout de suite : **Actions → Vigie météo → Run workflow**,
    même avec un dépôt public.
 3. Onglet **Actions → Vigie météo → Run workflow**, coche « Envoyer un message de test » :
    tu dois recevoir un message Telegram **et** un SMS.
-4. C'est tout : le script tourne ensuite tout seul vers HH:07 chaque heure.
+4. C'est tout : le script tourne ensuite tout seul (4 passages demandés par heure).
 
 ## Vigilance Météo-France (facultatif)
 
@@ -65,6 +66,7 @@ Affiche ce qui serait envoyé, sans rien envoyer ni enregistrer.
 
 ## Bon à savoir
 
-- Les horaires de GitHub Actions sont approximatifs : un passage peut avoir quelques minutes de retard.
+- Les horaires de GitHub Actions sont approximatifs : des passages sont retardés
+  ou sautés, parfois pendant plusieurs heures.
 - GitHub met en pause les tâches programmées d'un dépôt public sans activité depuis 60 jours.
   Il te préviendra par e-mail ; un clic sur « Enable workflow » dans l'onglet Actions suffit à relancer.
