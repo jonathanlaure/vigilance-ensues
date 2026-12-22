@@ -1,11 +1,9 @@
-# Lance la Vigie sur les machines de GitHub. GitHub retarde ou saute beaucoup de passages :
-# on en demande 4 par heure pour en obtenir le plus possible.
+# Lance la Vigie sur les machines de GitHub.
+# Déclenché toutes les heures par cron-job.org (API workflow_dispatch), voir le README.
 name: Vigie météo
 
 on:
-  schedule:
-    - cron: "7,22,37,52 * * * *"   # tous les quarts d'heure (heure UTC)
-  workflow_dispatch:       # bouton « Run workflow » pour lancer à la main
+  workflow_dispatch:       # appelé par cron-job.org, ou à la main avec « Run workflow »
     inputs:
       test:
         description: "Envoyer un message de test (Telegram + SMS)"

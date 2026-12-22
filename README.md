@@ -46,7 +46,22 @@ Pour le recevoir tout de suite : **Actions → Vigie météo → Run workflow**,
    même avec un dépôt public.
 3. Onglet **Actions → Vigie météo → Run workflow**, coche « Envoyer un message de test » :
    tu dois recevoir un message Telegram **et** un SMS.
-4. C'est tout : le script tourne ensuite tout seul (4 passages demandés par heure).
+4. Programme le passage horaire, voir ci-dessous.
+
+## Déclenchement toutes les heures (cron-job.org)
+
+Le workflow n'a pas de cron GitHub (trop irrégulier) : c'est <https://cron-job.org> qui le lance.
+
+1. Sur GitHub, crée un token *fine-grained* limité à ce dépôt, avec la seule permission
+   **Actions : Read and write**.
+2. Sur cron-job.org, crée une tâche `7 * * * *`, fuseau Europe/Paris, méthode **POST** :
+   - URL : `https://api.github.com/repos/jonathanlaure/vigilance-ensues/actions/workflows/vigie.yml/dispatches`
+   - En-têtes : `Authorization: Bearer <TOKEN>`, `Accept: application/vnd.github+json`,
+     `Content-Type: application/json`
+   - Corps : `{"ref":"main"}`
+3. Active la notification d'échec de la tâche.
+
+Ne mets jamais le token dans ce dépôt : il est public.
 
 ## Vigilance Météo-France (facultatif)
 
@@ -66,7 +81,5 @@ Affiche ce qui serait envoyé, sans rien envoyer ni enregistrer.
 
 ## Bon à savoir
 
-- Les horaires de GitHub Actions sont approximatifs : des passages sont retardés
-  ou sautés, parfois pendant plusieurs heures.
-- GitHub met en pause les tâches programmées d'un dépôt public sans activité depuis 60 jours.
-  Il te préviendra par e-mail ; un clic sur « Enable workflow » dans l'onglet Actions suffit à relancer.
+- **Quand le token expire, la surveillance s'arrête** : renouvelle-le et mets à jour la tâche cron-job.org.
+- Si un passage manque, regarde d'abord l'historique de la tâche sur cron-job.org.
