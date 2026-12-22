@@ -1,9 +1,10 @@
-# Lance la Vigie toutes les heures sur les machines de GitHub.
+# Lance la Vigie sur les machines de GitHub. GitHub retarde ou saute beaucoup de passages :
+# on en demande 4 par heure pour en obtenir le plus possible.
 name: Vigie météo
 
 on:
   schedule:
-    - cron: "7 * * * *"   # à HH:07 (heure UTC), toutes les heures
+    - cron: "7,22,37,52 * * * *"   # tous les quarts d'heure (heure UTC)
   workflow_dispatch:       # bouton « Run workflow » pour lancer à la main
     inputs:
       test:
@@ -11,7 +12,7 @@ on:
         type: boolean
         default: false
       bulletin:
-        description: "Envoyer le bulletin du jour sur Telegram"
+        description: "Envoyer le bulletin de demain sur Telegram"
         type: boolean
         default: false
 
@@ -25,7 +26,7 @@ concurrency:
 jobs:
   vigie:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
 
@@ -43,6 +44,7 @@ jobs:
         run: python vigie.py ${{ inputs.test && '--test' || '' }} ${{ inputs.bulletin && '--bulletin' || '' }}
 
       - name: Enregistrer la mémoire des alertes
+        if: ${{ !cancelled() }}   # même si la vérification a échoué (bulletin déjà envoyé)
         run: |
           git config user.name "vigie-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

@@ -1,5 +1,5 @@
 """
-Vigie Ensuès : surveille la météo d'Ensuès-la-Redonne (13820) toutes les heures
+Vigie Ensuès : surveille la météo d'Ensuès-la-Redonne (13820) plusieurs fois par jour
 et prévient par Telegram (alertes modérées) et par SMS Free (alertes sérieuses).
 
 Sources :
@@ -10,10 +10,10 @@ Utilisation :
   python vigie.py             -> vérifie la météo et envoie les alertes
   python vigie.py --dry-run   -> vérifie et affiche, sans rien envoyer ni enregistrer
   python vigie.py --test      -> envoie un message de test sur Telegram et par SMS
-  python vigie.py --bulletin  -> envoie tout de suite le bulletin du jour sur Telegram
+  python vigie.py --bulletin  -> envoie tout de suite le bulletin de demain sur Telegram
 
-Chaque matin, au premier passage après 3 h (heure de Paris), le script envoie aussi
-un bulletin de la journée sur Telegram, une seule fois par jour.
+Chaque soir, au premier passage après 20 h (heure de Paris), le script envoie aussi
+le bulletin du lendemain sur Telegram, une seule fois par jour.
 
 Aucune bibliothèque à installer : uniquement la bibliothèque standard de Python.
 """
@@ -21,6 +21,8 @@ Aucune bibliothèque à installer : uniquement la bibliothèque standard de Pyth
 import json
 import os
 import sys
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
@@ -67,10 +69,31 @@ PHENOMENES = {
 # Petits outils
 # ---------------------------------------------------------------------------
 
+ATTENTES_RETRY = (5, 15, 40)   # secondes entre deux essais (donc 4 essais au total)
+
+
 def lire_json(url, entetes=None):
+    """GET JSON, avec de nouveaux essais sur les erreurs passagères (429, 5xx, réseau)."""
     requete = urllib.request.Request(url, headers=entetes or {})
-    with urllib.request.urlopen(requete, timeout=30) as reponse:
-        return json.loads(reponse.read().decode("utf-8"))
+    hote = urllib.parse.urlsplit(url).netloc
+    for attente in (*ATTENTES_RETRY, None):   # None = dernier essai
+        try:
+            with urllib.request.urlopen(requete, timeout=20) as reponse:
+                return json.loads(reponse.read().decode("utf-8"))
+        except urllib.error.HTTPError as erreur:
+            corps = erreur.read(300).decode("utf-8", "replace")
+            print(f"{hote} : HTTP {erreur.code} {corps}")
+            if attente is None or (erreur.code != 429 and erreur.code < 500):
+                raise
+            delai = erreur.headers.get("Retry-After") or ""
+            if delai.isdigit():
+                attente = min(max(attente, int(delai)), 60)
+        except OSError as erreur:             # URLError, timeout, connexion coupée
+            print(f"{hote} : {erreur}")
+            if attente is None:
+                raise
+        print(f"Nouvel essai dans {attente} s")
+        time.sleep(attente)
 
 
 def maintenant():
@@ -244,10 +267,11 @@ def traiter(dangers, etat, a_blanc):
 
 
 # ---------------------------------------------------------------------------
-# 4. Bulletin du matin : la météo de la journée, une fois par jour
+# 4. Bulletin du soir : la météo du lendemain, une fois par jour
 # ---------------------------------------------------------------------------
 
-HEURE_BULLETIN = 3   # envoyé au premier passage à partir de 3 h (heure de Paris)
+HEURE_BULLETIN = 20       # la veille, au premier passage à partir de 20 h (heure de Paris)
+HEURE_MAX_RATTRAPAGE = 10  # si aucun passage le soir : envoyé le matin même, avant 10 h
 
 JOURS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"]
 MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet",
@@ -279,8 +303,17 @@ def heure_de_paris():
     return utc + timedelta(hours=2 if ete else 1)
 
 
-def bulletin_du_jour():
-    """Construit le texte du bulletin pour aujourd'hui."""
+def date_du_bulletin(paris):
+    """Date du bulletin à envoyer à cette heure-ci, ou None si ce n'est pas le moment."""
+    if paris.hour >= HEURE_BULLETIN:
+        return (paris + timedelta(days=1)).strftime("%Y-%m-%d")
+    if paris.hour < HEURE_MAX_RATTRAPAGE:
+        return paris.strftime("%Y-%m-%d")
+    return None
+
+
+def texte_bulletin(cible):
+    """Construit le texte du bulletin pour la date cible (AAAA-MM-JJ)."""
     parametres = {
         "latitude": LATITUDE,
         "longitude": LONGITUDE,
@@ -289,14 +322,16 @@ def bulletin_du_jour():
         "hourly": "precipitation",
         "wind_speed_unit": "kmh",
         "timezone": "Europe/Paris",
-        "forecast_days": 1,
+        "start_date": cible,
+        "end_date": cible,
     }
     url = "https://api.open-meteo.com/v1/forecast?" + urllib.parse.urlencode(parametres)
     reponse = lire_json(url)
     jour = {nom: valeurs[0] for nom, valeurs in reponse["daily"].items()}
     date = datetime.fromisoformat(jour["time"])
 
-    lignes = [f"Bonjour ! La météo du {JOURS[date.weekday()]} {date.day} {MOIS[date.month - 1]} :", ""]
+    quand = "d'aujourd'hui" if cible == heure_de_paris().strftime("%Y-%m-%d") else "de demain"
+    lignes = [f"La météo {quand}, {JOURS[date.weekday()]} {date.day} {MOIS[date.month - 1]} :", ""]
 
     ciel = CIEL.get(jour["weather_code"], "Temps variable")
     lignes.append(f"{ciel}, de {jour['temperature_2m_min']:.0f} à {jour['temperature_2m_max']:.0f} °C.")
@@ -325,8 +360,8 @@ def bulletin_du_jour():
     return "\n".join(lignes)
 
 
-def envoyer_bulletin(a_blanc):
-    texte = f"[Vigie {LIEU}]\n{bulletin_du_jour()}"
+def envoyer_bulletin(cible, a_blanc):
+    texte = f"[Vigie {LIEU}]\n{texte_bulletin(cible)}"
     print("BULLETIN".ljust(15), "|", texte.replace("\n", " "))
     if not a_blanc:
         envoyer_telegram(texte)
@@ -344,7 +379,8 @@ def main():
         return
 
     if "--bulletin" in sys.argv:          # forcer l'envoi du bulletin, pour essayer
-        envoyer_bulletin(a_blanc)
+        demain = (heure_de_paris() + timedelta(days=1)).strftime("%Y-%m-%d")
+        envoyer_bulletin(demain, a_blanc)
         return
 
     etat = charger_etat()
@@ -352,13 +388,14 @@ def main():
         etat = {"alertes": etat}
     nouvel_etat = dict(etat)
 
-    # Le bulletin du matin, une seule fois par jour
-    paris = heure_de_paris()
-    aujourd_hui = paris.strftime("%Y-%m-%d")
-    if paris.hour >= HEURE_BULLETIN and etat.get("bulletin_du") != aujourd_hui:
+    # Le bulletin du lendemain, une seule fois ; « bulletin_du » = date du dernier bulletin envoyé
+    cible = date_du_bulletin(heure_de_paris())
+    if cible and etat.get("bulletin_du") != cible:
         try:
-            envoyer_bulletin(a_blanc)
-            nouvel_etat["bulletin_du"] = aujourd_hui
+            envoyer_bulletin(cible, a_blanc)
+            nouvel_etat["bulletin_du"] = cible
+            if not a_blanc:               # tout de suite, au cas où la suite échoue
+                sauver_etat(nouvel_etat)
         except Exception as erreur:       # on réessaiera au prochain passage
             print("Bulletin non envoyé :", erreur)
 
