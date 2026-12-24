@@ -1,4 +1,10 @@
 {
-  "alertes": {},
+  "alertes": {
+    "vent": {
+      "niveau": 1,
+      "gravite": 1,
+      "envoye_le": "2026-12-24T14:20:47.092275+00:00"
+    }
+  },
   "bulletin_du": "2026-12-24"
 }
