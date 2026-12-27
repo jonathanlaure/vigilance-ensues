@@ -1,9 +1,9 @@
 {
   "alertes": {
     "vent": {
-      "niveau": 1,
-      "gravite": 1,
-      "envoye_le": "2026-12-27T06:20:46.652233+00:00"
+      "niveau": 2,
+      "gravite": 2,
+      "envoye_le": "2026-12-27T10:20:44.268055+00:00"
     },
     "vigilance": {
       "niveau": 1,
