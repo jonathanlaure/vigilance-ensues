@@ -2,13 +2,13 @@
   "alertes": {
     "vent": {
       "niveau": 2,
-      "gravite": 2,
+      "gravite": 1,
       "envoye_le": "2026-12-27T22:20:49.428417+00:00"
     },
     "vigilance": {
       "niveau": 1,
       "gravite": 2,
-      "envoye_le": "2026-12-27T17:20:47.741165+00:00"
+      "envoye_le": "2026-12-28T00:20:45.048699+00:00"
     }
   },
   "bulletin_du": "2026-12-28"
