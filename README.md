@@ -9,12 +9,18 @@ et te prévient en cas de danger :
 | Rafales de vent | ≥ 60 km/h | plus de 75 km/h |
 | Grêle | | dès qu'un orage de grêle est prévu |
 | Neige | | dès que de la neige est prévue |
-| Vigilance Météo-France (13) | jaune | orange ou rouge |
+| Vigilance Météo-France (13) | — | rouge uniquement |
 
 Le script regarde les **3 prochaines heures**. Tous les seuils se règlent en haut de `vigie.py`.
 
-**Pas de doublons** : une même alerte n'est pas renvoyée avant 6 heures, sauf si elle
-s'aggrave. Quand le danger est passé, tu reçois un message « Fin d'alerte ».
+**Pas de doublons** : une même alerte n'est pas renvoyée avant **24 heures**, même si le danger
+disparaît puis revient, sauf dégradation nette par rapport au dernier message :
+
+- passage au palier supérieur : rafales au-delà de 75 km/h, pluie à partir de 50 mm en une heure ;
+- ou hausse d'au moins 20 km/h de rafales, 10 mm de pluie en une heure ou 2 cm de neige.
+
+Un danger d'un autre type (pluie après du vent, par exemple) est signalé tout de suite.
+Il n'y a pas de message de fin d'alerte.
 La mémoire est gardée dans `state/state.json`.
 
 ## Bulletin du soir

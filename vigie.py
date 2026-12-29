@@ -45,7 +45,13 @@ RAFALES_MODEREES_KMH = 60   # km/h -> Telegram
 RAFALES_SERIEUSES_KMH = 75  # plus de 75 km/h -> SMS + Telegram
 NEIGE_MIN_CM = 0.1          # toute neige prévue -> SMS
 
-DELAI_SILENCE = timedelta(hours=6)  # pas deux fois la même alerte avant 6 h
+DELAI_SILENCE = timedelta(hours=24)  # pas deux fois la même alerte avant 24 h...
+
+# ... sauf dégradation nette par rapport à ce qui a été annoncé : passage au palier
+# supérieur (rafales > 75 km/h, pluie >= 50 mm) ou hausse d'au moins :
+HAUSSE_NETTE = {"vent": 20, "pluie": 10, "neige": 2}   # km/h, mm en une heure, cm
+
+VIGILANCE_MIN = 4           # couleur Météo-France à partir de laquelle prévenir (4 = rouge)
 
 FICHIER_ETAT = Path(__file__).parent / "state" / "state.json"
 
@@ -105,7 +111,7 @@ def maintenant():
 # ---------------------------------------------------------------------------
 
 def dangers_open_meteo():
-    """Renvoie un dict {clé: (niveau, message)} pour les prochaines heures."""
+    """Renvoie un dict {clé: (niveau, message, palier, valeur)} pour les prochaines heures."""
     parametres = {
         "latitude": LATITUDE,
         "longitude": LONGITUDE,
@@ -131,31 +137,31 @@ def dangers_open_meteo():
     dangers = {}
 
     pluie, h = maxi("precipitation")
-    # 3e valeur = la gravité : averse (2) puis pluie très forte (3), pour signaler l'aggravation
+    # palier et valeur servent à repérer une dégradation nette (voir HAUSSE_NETTE)
     if pluie >= PLUIE_TRES_FORTE_MM:
-        dangers["pluie"] = (SERIEUX, f"🌧️ Pluie TRÈS forte : {pluie:.0f} mm en une heure vers {h}. Risque d'inondation.", 3)
+        dangers["pluie"] = (SERIEUX, f"🌧️ Pluie TRÈS forte : {pluie:.0f} mm en une heure vers {h}. Risque d'inondation.", 2, pluie)
     elif pluie >= PLUIE_AVERSE_MM:
-        dangers["pluie"] = (SERIEUX, f"🌧️ Averse : {pluie:.0f} mm en une heure vers {h}.", 2)
+        dangers["pluie"] = (SERIEUX, f"🌧️ Averse : {pluie:.0f} mm en une heure vers {h}.", 1, pluie)
 
     rafales, h = maxi("wind_gusts_10m")
     if rafales > RAFALES_SERIEUSES_KMH:
-        dangers["vent"] = (SERIEUX, f"💨 Rafales violentes : {rafales:.0f} km/h vers {h}.")
+        dangers["vent"] = (SERIEUX, f"💨 Rafales violentes : {rafales:.0f} km/h vers {h}.", 2, rafales)
     elif rafales >= RAFALES_MODEREES_KMH:
-        dangers["vent"] = (MODERE, f"💨 Vent fort : rafales à {rafales:.0f} km/h vers {h}.")
+        dangers["vent"] = (MODERE, f"💨 Vent fort : rafales à {rafales:.0f} km/h vers {h}.", 1, rafales)
 
     codes = {donnees["weather_code"][i] for i in indices}
     if codes & CODES_GRELE:
-        dangers["grele"] = (SERIEUX, "🧊 Orage avec GRÊLE prévu dans les prochaines heures.")
+        dangers["grele"] = (SERIEUX, "🧊 Orage avec GRÊLE prévu dans les prochaines heures.", 1, 0)
 
     neige, h = maxi("snowfall")
     if neige >= NEIGE_MIN_CM or codes & CODES_NEIGE:
-        dangers["neige"] = (SERIEUX, f"❄️ Neige prévue ({neige:.1f} cm vers {h}).")
+        dangers["neige"] = (SERIEUX, f"❄️ Neige prévue ({neige:.1f} cm vers {h}).", 1, neige)
 
     return dangers
 
 
 def dangers_vigilance():
-    """Vigilance Météo-France du département. Ignorée si aucune clé n'est fournie."""
+    """Vigilance rouge Météo-France du département. Ignorée si aucune clé n'est fournie."""
     cle = os.environ.get("METEOFRANCE_API_KEY")
     if not cle:
         return {}
@@ -163,7 +169,7 @@ def dangers_vigilance():
     url = "https://public-api.meteofrance.fr/public/DPVigilance/v1/cartevigilance/encours"
     donnees = lire_json(url, {"apikey": cle, "accept": "application/json"})
 
-    pire_couleur, phenomenes = 1, []
+    couleurs = {}                                # {phénomène: pire couleur}
     for periode in donnees["product"]["periods"]:
         if periode.get("echeance") != "J":       # J = aujourd'hui, J1 = demain
             continue
@@ -172,20 +178,20 @@ def dangers_vigilance():
                 continue
             for item in domaine.get("phenomenon_items", []):
                 couleur = int(item["phenomenon_max_color_id"])
-                if couleur >= 2:
-                    nom = PHENOMENES.get(str(item["phenomenon_id"]), "phénomène inconnu")
-                    phenomenes.append(f"{nom} ({COULEURS[couleur]})")
-                pire_couleur = max(pire_couleur, couleur)
+                nom = PHENOMENES.get(str(item["phenomenon_id"]), "phénomène inconnu")
+                couleurs[nom] = max(couleurs.get(nom, 1), couleur)
 
-    print(f"Vigilance Météo-France ({DEPARTEMENT}) : {COULEURS[pire_couleur]}"
-          + (f" — {', '.join(phenomenes)}" if phenomenes else ""))
-    if pire_couleur < 2:
-        return {}
-    niveau = SERIEUX if pire_couleur >= 3 else MODERE
-    message = (f"⚠️ Vigilance {COULEURS[pire_couleur].upper()} Météo-France "
-               f"dans les Bouches-du-Rhône : {', '.join(phenomenes)}.")
-    # 3e valeur = la gravité : la couleur, pour que jaune -> orange compte comme aggravation
-    return {"vigilance": (niveau, message, pire_couleur)}
+    # Le journal garde toutes les couleurs, même celles qui ne déclenchent pas de message
+    en_cours = [f"{nom} ({COULEURS[c]})" for nom, c in couleurs.items() if c >= 2]
+    print(f"Vigilance Météo-France ({DEPARTEMENT}) : {COULEURS[max(couleurs.values(), default=1)]}"
+          + (f" — {', '.join(en_cours)}" if en_cours else ""))
+
+    # Une clé par phénomène : un deuxième phénomène rouge est un nouvel événement
+    return {
+        f"vigilance {nom}": (SERIEUX, f"⚠️ Vigilance {COULEURS[c].upper()} Météo-France "
+                                      f"dans les Bouches-du-Rhône : {nom}.", c, 0)
+        for nom, c in couleurs.items() if c >= VIGILANCE_MIN
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -233,35 +239,33 @@ def sauver_etat(etat):
     FICHIER_ETAT.write_text(json.dumps(etat, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
+def degradation_nette(cle, palier, valeur, ancien):
+    """Compare le danger à ce qui a été annoncé dans le dernier message envoyé."""
+    if palier > ancien["palier"]:
+        return True
+    return cle in HAUSSE_NETTE and valeur - ancien["valeur"] >= HAUSSE_NETTE[cle]
+
+
 def traiter(dangers, etat, a_blanc):
-    """Applique les trois règles : silence de 6 h, sauf aggravation, et fin d'alerte."""
+    """Une alerte par danger et par 24 h, sauf dégradation nette.
+
+    La mémoire d'une alerte est gardée 24 h même si le danger disparaît entre-temps :
+    un vent qui passe et repasse le seuil ne redéclenche donc pas de message.
+    """
     heure = maintenant()
-    nouvel_etat = {}
+    recentes = {
+        cle: ancien for cle, ancien in etat.items()
+        if "palier" in ancien             # ignore les entrées de l'ancien format
+        and heure - datetime.fromisoformat(ancien["envoye_le"]) < DELAI_SILENCE
+    }
+    nouvel_etat = dict(recentes)
 
-    for cle, (niveau, message, *gravite) in dangers.items():
-        gravite = gravite[0] if gravite else niveau   # pour la vigilance : la couleur
-        ancien = etat.get(cle)
-        if ancien is None:
-            raison = "nouvelle"
-        elif gravite > ancien["gravite"]:
-            raison = "aggravation"
-        elif heure - datetime.fromisoformat(ancien["envoye_le"]) >= DELAI_SILENCE:
-            raison = "rappel"
-        else:
-            raison = None
-
-        if raison:
-            prefixe = "AGGRAVATION — " if raison == "aggravation" else ("Toujours en cours — " if raison == "rappel" else "")
-            prevenir(niveau, prefixe + message, a_blanc)
-            nouvel_etat[cle] = {"niveau": niveau, "gravite": gravite, "envoye_le": heure.isoformat()}
-        else:
-            # Même alerte, envoyée il y a moins de 6 h : on garde la date d'origine,
-            # mais on retient une éventuelle baisse de gravité.
-            nouvel_etat[cle] = {**ancien, "gravite": min(ancien["gravite"], gravite)}
-
-    for cle, ancien in etat.items():
-        if cle not in dangers:
-            prevenir(MODERE, f"✅ Fin d'alerte « {cle} » : le danger est passé.", a_blanc)
+    for cle, (niveau, message, palier, valeur) in dangers.items():
+        ancien = recentes.get(cle)
+        if ancien and not degradation_nette(cle, palier, valeur, ancien):
+            continue
+        prevenir(niveau, ("AGGRAVATION — " if ancien else "") + message, a_blanc)
+        nouvel_etat[cle] = {"palier": palier, "valeur": valeur, "envoye_le": heure.isoformat()}
 
     return nouvel_etat
 
