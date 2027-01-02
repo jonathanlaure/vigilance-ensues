@@ -1,4 +1,10 @@
 {
-  "alertes": {},
+  "alertes": {
+    "vent": {
+      "palier": 1,
+      "valeur": 64.8,
+      "envoye_le": "2027-01-02T08:20:42.549597+00:00"
+    }
+  },
   "bulletin_du": "2027-01-02"
 }
